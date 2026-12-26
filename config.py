@@ -1,0 +1,1 @@
+HALL_SEATS = 120

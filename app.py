@@ -1,3 +1,4 @@
+import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
 from config import HALL_SEATS
@@ -12,6 +13,39 @@ def check_popular(movie):
     if hasattr(movie, "is_popular"):
         return movie.is_popular()
     return movie._rating > 7.5
+
+
+def fix_kazakh_input(event):
+    """Windows-та Tkinter қазақ әріптерін бұзбауы үшін таңбаны тікелей Windows-тан алады."""
+    if event.state & 0x4:  # Ctrl+C, Ctrl+V сияқты тіркесімдерге тимейміз
+        return None
+
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetKeyboardLayout.restype = wintypes.HKL
+    user32.ToUnicodeEx.argtypes = [
+        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_ubyte),
+        wintypes.LPWSTR, ctypes.c_int, wintypes.UINT, wintypes.HKL,
+    ]
+
+    state = (ctypes.c_ubyte * 256)()
+    user32.GetKeyboardState(state)
+    buffer = ctypes.create_unicode_buffer(8)
+    scan = user32.MapVirtualKeyW(event.keycode, 0)
+    count = user32.ToUnicodeEx(event.keycode, scan, state, buffer, len(buffer), 4,
+                               user32.GetKeyboardLayout(0))
+
+    char = buffer.value[:count] if count > 0 else ""
+    if not char or ord(char[0]) < 128:  # латын, сандар, Enter, Backspace: әдеттегідей
+        return None
+
+    entry = event.widget
+    if entry.selection_present():
+        entry.delete("sel.first", "sel.last")
+    entry.insert("insert", char)
+    return "break"
 
 
 class CinemaAfishaApp(tk.Tk):
@@ -136,8 +170,11 @@ class CinemaAfishaApp(tk.Tk):
         self.tree.pack(side="left", fill="both", expand=True)
 
     def _create_entry(self, parent, width, **kwargs):
-        return tk.Entry(parent, bg=BG, fg="#f8fafc", insertbackground="#ffffff",
-                        relief="flat", width=width, font=("Segoe UI", 10), **kwargs)
+        entry = tk.Entry(parent, bg=BG, fg="#f8fafc", insertbackground="#ffffff",
+                         relief="flat", width=width, font=("Segoe UI", 10), **kwargs)
+        if sys.platform == "win32":
+            entry.bind("<KeyPress>", fix_kazakh_input)
+        return entry
 
     def _add_field(self, parent, label, column, width):
         tk.Label(parent, text=label, bg=PANEL, fg="#cbd5e1",
